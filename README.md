@@ -30,7 +30,8 @@ srt-shift movie.srt --offset 500 --format vtt -o movie.vtt
 ```
 
 Cues that would end before `00:00:00,000` are dropped; a cue that
-starts before zero but ends after it is clamped to zero.
+starts before zero but ends after it is clamped to zero. WebVTT
+timestamps without hours (`MM:SS.mmm`) are accepted on input.
 
 ## Library use
 

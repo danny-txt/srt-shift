@@ -11,12 +11,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+# Hours are optional: WebVTT allows MM:SS.mmm timestamps, and short
+# clips are commonly exported that way.
 _TS = re.compile(
-    r"(?P<h>\d{1,2}):(?P<m>\d{2}):(?P<s>\d{2})[,.](?P<ms>\d{3})"
+    r"(?:(?P<h>\d{1,2}):)?(?P<m>\d{2,}):(?P<s>\d{2})[,.](?P<ms>\d{3})"
 )
 _CUE = re.compile(
-    r"(?P<start>\d{1,2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*"
-    r"(?P<end>\d{1,2}:\d{2}:\d{2}[,.]\d{3})(?P<settings>[^\n]*)"
+    r"(?P<start>(?:\d{1,2}:)?\d{2,}:\d{2}[,.]\d{3})\s*-->\s*"
+    r"(?P<end>(?:\d{1,2}:)?\d{2,}:\d{2}[,.]\d{3})(?P<settings>[^\n]*)"
 )
 
 
@@ -32,10 +34,15 @@ def parse_timestamp(value: str) -> int:
     m = _TS.fullmatch(value.strip())
     if not m:
         raise ValueError(f"invalid timestamp: {value!r}")
+    minutes, seconds = int(m["m"]), int(m["s"])
+    # Seconds are always 00-59. Minutes are 00-59 when hours are given;
+    # without hours (WebVTT MM:SS.mmm) they may run past 59.
+    if seconds >= 60 or (m["h"] is not None and minutes >= 60):
+        raise ValueError(f"invalid timestamp: {value!r}")
     return (
-        int(m["h"]) * 3_600_000
-        + int(m["m"]) * 60_000
-        + int(m["s"]) * 1_000
+        int(m["h"] or 0) * 3_600_000
+        + minutes * 60_000
+        + seconds * 1_000
         + int(m["ms"])
     )
 
@@ -52,6 +59,9 @@ def format_timestamp(ms: int, separator: str = ",") -> str:
 def parse_subtitles(content: str) -> list[Cue]:
     """Parse SRT or WebVTT content into cues, ignoring cue numbers/headers."""
     cues: list[Cue] = []
+    # Strip a UTF-8 BOM so library callers get the same behaviour as the
+    # CLI (which reads with utf-8-sig).
+    content = content.lstrip("\ufeff")
     blocks = re.split(r"\n\s*\n", content.replace("\r\n", "\n").strip())
     for block in blocks:
         lines = [line for line in block.split("\n")]

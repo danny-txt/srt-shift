@@ -29,6 +29,25 @@ class TimestampTest(unittest.TestCase):
     def test_invalid(self):
         with self.assertRaises(ValueError):
             parse_timestamp("not a time")
+        with self.assertRaises(ValueError):
+            parse_timestamp("00:00:60,000")
+        with self.assertRaises(ValueError):
+            parse_timestamp("00:60:00,000")
+
+    def test_no_hours_webvtt_timestamp(self):
+        # WebVTT allows MM:SS.mmm; minutes may run past 59 without hours.
+        self.assertEqual(parse_timestamp("01:03.500"), 63_500)
+        self.assertEqual(parse_timestamp("90:00.000"), 5_400_000)
+        cues = parse_subtitles(
+            "WEBVTT\n\n00:01.000 --> 00:03.500 align:center\nHi\n"
+        )
+        self.assertEqual(len(cues), 1)
+        self.assertEqual((cues[0].start_ms, cues[0].end_ms), (1000, 3500))
+        self.assertEqual(cues[0].settings, "align:center")
+
+    def test_bom_is_ignored(self):
+        cues = parse_subtitles("\ufeff" + SAMPLE)
+        self.assertEqual(len(cues), 2)
 
 
 class ShiftTest(unittest.TestCase):
